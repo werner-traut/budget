@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { normalizeDateInput } from "../utils/date";
 
 /**
  * Client-side schemas for API responses.
@@ -119,3 +120,33 @@ export async function parseApiResponse<Schema extends z.ZodType>(
   }
   return schema.parse(await response.json());
 }
+
+/*
+ * Request primitives shared by the API route handlers' input schemas.
+ */
+
+/**
+ * Money columns are Decimal(10, 2): anything at or beyond ±1e8 overflows the
+ * column and would surface as a 500 instead of a validation error.
+ */
+const MAX_ABS_AMOUNT = 1e8;
+
+export const apiAmount = z
+  .number()
+  .gt(-MAX_ABS_AMOUNT, "Amount is too large")
+  .lt(MAX_ABS_AMOUNT, "Amount is too large");
+
+/**
+ * A calendar date: "yyyy-MM-dd" or a full ISO timestamp, output as the UTC
+ * calendar day "yyyy-MM-dd". Rejects non-dates such as 2026-02-31.
+ */
+export const apiDate = z.string().transform((value, ctx) => {
+  const day = normalizeDateInput(value);
+  if (day === null) {
+    ctx.addIssue({ code: "custom", message: "Invalid date" });
+    return z.NEVER;
+  }
+  return day;
+});
+
+export const apiName = z.string().trim().min(1, "Name is required").max(200);

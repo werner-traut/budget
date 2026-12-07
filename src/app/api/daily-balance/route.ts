@@ -1,8 +1,9 @@
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
+import { apiAmount, apiDate } from "@/lib/api/schemas";
 import {
-  formatDateForAPI,
   getTodayInUTC,
+  normalizeDateInput,
   parseDateStringToUTC,
 } from "@/lib/utils/date";
 import { NextResponse } from "next/server";
@@ -12,11 +13,8 @@ export const runtime = 'nodejs';
 
 // Input validation schema
 const dailyBalanceSchema = z.object({
-  balance: z.number().min(0, "Balance must be positive"),
-  date: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be in yyyy-MM-dd format")
-    .optional(),
+  balance: apiAmount.min(0, "Balance must be positive"),
+  date: apiDate.optional(),
 });
 
 export async function POST(req: Request) {
@@ -79,11 +77,15 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const dateParam = url.searchParams.get("date");
+  const date = dateParam && normalizeDateInput(dateParam);
+  if (dateParam && !date) {
+    return new NextResponse("date must be a valid date", { status: 400 });
+  }
 
   try {
-    if (dateParam) {
+    if (date) {
       // Query for specific date
-      const parsedDate = parseDateStringToUTC(formatDateForAPI(dateParam));
+      const parsedDate = parseDateStringToUTC(date);
 
       const balance = await prisma.daily_balances.findUnique({
         where: {

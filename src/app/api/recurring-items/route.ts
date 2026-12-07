@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
+import { apiAmount, apiDate, apiName } from "@/lib/api/schemas";
 import { formatDateForAPI, getTodayInUTC, parseDateStringToUTC } from "@/lib/utils/date";
 import { materializeRecurringItems } from "@/lib/services/recurring-materialization";
 import { NextResponse } from "next/server";
@@ -9,12 +10,12 @@ export const runtime = "nodejs";
 
 const recurringItemSchema = z
   .object({
-    name: z.string().min(1, "Name is required"),
-    amount: z.number().positive("Amount must be positive"),
+    name: apiName,
+    amount: apiAmount.positive("Amount must be positive"),
     frequency: z.enum(["MONTHLY", "WEEKLY", "PER_PERIOD"]),
     day_of_month: z.number().int().min(1).max(31).nullish(),
-    interval_weeks: z.number().int().min(1).nullish(),
-    anchor_date: z.string(),
+    interval_weeks: z.number().int().min(1).max(52).nullish(),
+    anchor_date: apiDate,
   })
   .superRefine((data, ctx) => {
     if (data.frequency === "MONTHLY" && !data.day_of_month) {
@@ -77,7 +78,7 @@ export async function POST(req: Request) {
           day_of_month: data.frequency === "MONTHLY" ? data.day_of_month : null,
           interval_weeks:
             data.frequency === "WEEKLY" ? data.interval_weeks : null,
-          anchor_date: parseDateStringToUTC(formatDateForAPI(data.anchor_date)),
+          anchor_date: parseDateStringToUTC(data.anchor_date),
         },
       });
 

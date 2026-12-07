@@ -3,13 +3,14 @@ import prisma from "@/lib/prisma";
 import { getTodayInUTC } from "@/lib/utils/date";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiAmount } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
 // Empty/absent body resets to zero; a body with `value` overrides the
 // baseline to a known figure instead (e.g. a manually reconciled total).
 const resetSchema = z.object({
-  value: z.number().finite().optional(),
+  value: apiAmount.optional(),
 });
 
 /**

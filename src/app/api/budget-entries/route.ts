@@ -1,22 +1,17 @@
 // src/app/api/budget-entries/route.ts
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import {
-  formatDateForAPI,
-  getTodayInUTC,
-  parseDateStringToUTC,
-} from "@/lib/utils/date";
+import { apiAmount, apiDate, apiName } from "@/lib/api/schemas";
+import { getTodayInUTC, parseDateStringToUTC } from "@/lib/utils/date";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 export const runtime = 'nodejs';
 
 const createBudgetEntrySchema = z.object({
-  name: z.string().trim().min(1, "Name is required").max(200),
-  amount: z.number(),
-  due_date: z
-    .string()
-    .refine((s) => !Number.isNaN(new Date(s).getTime()), "Invalid date"),
+  name: apiName,
+  amount: apiAmount,
+  due_date: apiDate,
 });
 
 /**
@@ -82,9 +77,7 @@ export async function POST(req: Request) {
   try {
     const body = createBudgetEntrySchema.parse(await req.json());
 
-    const normalizedDueDate = parseDateStringToUTC(
-      formatDateForAPI(body.due_date)
-    );
+    const normalizedDueDate = parseDateStringToUTC(body.due_date);
 
     const budgetItem = await prisma.budget_items.create({
       data: {

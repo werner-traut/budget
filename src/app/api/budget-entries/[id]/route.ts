@@ -1,24 +1,21 @@
 // src/api/budget-entries/[id]/route.ts
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import { formatDateForAPI, parseDateStringToUTC } from "@/lib/utils/date";
+import { apiAmount, apiDate, apiName } from "@/lib/api/schemas";
+import { parseDateStringToUTC } from "@/lib/utils/date";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
 export const runtime = 'nodejs';
 
-const parseableDate = z
-  .string()
-  .refine((s) => !Number.isNaN(new Date(s).getTime()), "Invalid date");
-
 // Non-strict: the client PUTs the whole entry object, so unknown keys
 // (id, user_id, timestamps, ...) are stripped rather than rejected.
 const updateBudgetEntrySchema = z.object({
-  name: z.string().trim().min(1).max(200).optional(),
-  amount: z.number().optional(),
-  due_date: parseableDate.optional(),
-  paid_at: parseableDate.nullable().optional(),
-  actual_amount: z.number().min(0).nullable().optional(),
+  name: apiName.optional(),
+  amount: apiAmount.optional(),
+  due_date: apiDate.optional(),
+  paid_at: apiDate.nullable().optional(),
+  actual_amount: apiAmount.min(0).nullable().optional(),
 });
 
 export async function GET(req: NextRequest) {
@@ -82,18 +79,14 @@ export async function PUT(req: NextRequest) {
         name: body.name,
         amount: body.amount,
         ...(body.due_date
-          ? {
-              due_date: parseDateStringToUTC(
-                formatDateForAPI(body.due_date)
-              ),
-            }
+          ? { due_date: parseDateStringToUTC(body.due_date) }
           : {}),
         ...(body.paid_at !== undefined
           ? {
               paid_at:
                 body.paid_at === null
                   ? null
-                  : parseDateStringToUTC(formatDateForAPI(body.paid_at)),
+                  : parseDateStringToUTC(body.paid_at),
             }
           : {}),
         ...(body.actual_amount !== undefined

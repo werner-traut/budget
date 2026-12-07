@@ -2,6 +2,8 @@ import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { NextResponse, NextRequest } from "next/server";
 import { z } from "zod";
+import { apiAmount, apiDate } from "@/lib/api/schemas";
+import { parseDateStringToUTC } from "@/lib/utils/date";
 
 export const runtime = 'nodejs';
 
@@ -16,11 +18,8 @@ const updatePayPeriodSchema = z.object({
       "CLOSED_PERIOD",
     ])
     .optional(),
-  start_date: z
-    .string()
-    .transform((str) => new Date(str))
-    .optional(),
-  salary_amount: z.number().positive("Salary must be positive").optional(),
+  start_date: apiDate.transform(parseDateStringToUTC).optional(),
+  salary_amount: apiAmount.positive("Salary must be positive").optional(),
 });
 
 export async function PUT(req: NextRequest) {
@@ -45,7 +44,7 @@ export async function PUT(req: NextRequest) {
   try {
     const existingPeriod = await prisma.pay_periods.findUnique({
       where: { id },
-      select: { user_id: true },
+      select: { user_id: true, period_type: true },
     });
 
     if (!existingPeriod) {
@@ -59,6 +58,19 @@ export async function PUT(req: NextRequest) {
     // Validate request body
     const body = await req.json();
     const validatedData = updatePayPeriodSchema.parse(body);
+
+    // Type transitions belong to /api/pay-periods/cascade, which keeps the
+    // CURRENT → NEXT → ... ordering intact. The edit form sends the period's
+    // existing type back, so only an actual change is refused.
+    if (
+      validatedData.period_type !== undefined &&
+      validatedData.period_type !== existingPeriod.period_type
+    ) {
+      return new NextResponse(
+        "period_type cannot be changed here; use the cascade endpoint",
+        { status: 400 }
+      );
+    }
 
     // Update the pay period
     const period = await prisma.pay_periods.update({

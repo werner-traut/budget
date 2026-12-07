@@ -2,6 +2,7 @@ import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
 import Credentials from "next-auth/providers/credentials";
 import prisma from "@/lib/prisma";
+import { isEmailAllowed } from "@/lib/auth-allowlist";
 import { authConfig } from "./auth.config";
 
 // Local-only authentication shortcut. Guarded by NODE_ENV so it can never be
@@ -60,9 +61,13 @@ export const {
     async signIn({ account, profile }) {
       // Users are looked up/created by email, so only accept emails the
       // provider has actually verified — otherwise a second provider added
-      // later could be used to claim someone else's account.
+      // later could be used to claim someone else's account. Sign-up is
+      // closed: only addresses in ALLOWED_EMAILS may sign in.
       if (account?.provider === "google") {
-        return profile?.email_verified === true;
+        return (
+          profile?.email_verified === true &&
+          isEmailAllowed(profile.email, process.env.ALLOWED_EMAILS)
+        );
       }
       return true;
     },

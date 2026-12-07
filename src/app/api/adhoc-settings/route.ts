@@ -2,11 +2,12 @@ import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiAmount } from "@/lib/api/schemas";
 
 export const runtime = 'nodejs';
 
 const adhocSettingsSchema = z.object({
-  daily_amount: z.number().min(0),
+  daily_amount: apiAmount.min(0),
 });
 
 export async function GET() {

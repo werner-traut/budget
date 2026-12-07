@@ -1,5 +1,6 @@
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
+import { apiAmount, apiDate, apiName } from "@/lib/api/schemas";
 import { formatDateForAPI, getTodayInUTC, parseDateStringToUTC } from "@/lib/utils/date";
 import { materializeRecurringItems } from "@/lib/services/recurring-materialization";
 import { NextRequest, NextResponse } from "next/server";
@@ -9,12 +10,12 @@ export const runtime = "nodejs";
 
 const updateSchema = z
   .object({
-    name: z.string().min(1).optional(),
-    amount: z.number().positive().optional(),
+    name: apiName.optional(),
+    amount: apiAmount.positive().optional(),
     frequency: z.enum(["MONTHLY", "WEEKLY", "PER_PERIOD"]).optional(),
     day_of_month: z.number().int().min(1).max(31).nullish(),
-    interval_weeks: z.number().int().min(1).nullish(),
-    anchor_date: z.string().optional(),
+    interval_weeks: z.number().int().min(1).max(52).nullish(),
+    anchor_date: apiDate.optional(),
     active: z.boolean().optional(),
     applyToFutureInstances: z.boolean().optional(),
   })
@@ -50,8 +51,7 @@ export async function PUT(req: NextRequest) {
       (body.interval_weeks !== undefined &&
         body.interval_weeks !== existing.interval_weeks) ||
       (body.anchor_date !== undefined &&
-        formatDateForAPI(body.anchor_date) !==
-          formatDateForAPI(existing.anchor_date));
+        body.anchor_date !== formatDateForAPI(existing.anchor_date));
 
     const item = await prisma.$transaction(async (tx) => {
       const updated = await tx.recurring_items.update({
@@ -67,11 +67,7 @@ export async function PUT(req: NextRequest) {
             ? { interval_weeks: body.interval_weeks }
             : {}),
           ...(body.anchor_date !== undefined
-            ? {
-                anchor_date: parseDateStringToUTC(
-                  formatDateForAPI(body.anchor_date)
-                ),
-              }
+            ? { anchor_date: parseDateStringToUTC(body.anchor_date) }
             : {}),
           ...(body.active !== undefined ? { active: body.active } : {}),
           updated_at: new Date(),

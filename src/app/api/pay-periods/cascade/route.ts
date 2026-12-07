@@ -6,6 +6,7 @@ import { cascadePeriodTypes, shouldCascadePeriods } from "@/lib/utils/periods";
 import { materializeRecurringItems } from "@/lib/services/recurring-materialization";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiAmount, apiDate } from "@/lib/api/schemas";
 
 export const runtime = "nodejs";
 
@@ -13,8 +14,8 @@ const cascadeSchema = z.object({
   force: z.boolean().optional(),
   newPeriod: z
     .object({
-      start_date: z.string(),
-      salary_amount: z.number().positive("Salary must be positive"),
+      start_date: apiDate,
+      salary_amount: apiAmount.positive("Salary must be positive"),
     })
     .optional(),
 });
@@ -88,7 +89,7 @@ export async function POST(req: Request) {
       // from the latest existing period like the old handleAddPeriod did.
       const latest = activePeriods[activePeriods.length - 1];
       const startDate = body.newPeriod
-        ? parseDateStringToUTC(formatDateForAPI(body.newPeriod.start_date))
+        ? parseDateStringToUTC(body.newPeriod.start_date)
         : calculateNextPayPeriod(latest.start_date);
       const salaryAmount =
         body.newPeriod?.salary_amount ?? Number(latest.salary_amount);

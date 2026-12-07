@@ -1,6 +1,7 @@
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import { parseDateStringToUTC } from "@/lib/utils/date";
+import { apiAmount, apiDate } from "@/lib/api/schemas";
+import { normalizeDateInput, parseDateStringToUTC } from "@/lib/utils/date";
 import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -19,8 +20,8 @@ const PeriodTypeEnum = z.enum([
 // Input validation schema
 const payPeriodSchema = z.object({
   period_type: PeriodTypeEnum,
-  start_date: z.string().transform((str) => new Date(str)),
-  salary_amount: z.number().positive("Salary must be positive"),
+  start_date: apiDate.transform(parseDateStringToUTC),
+  salary_amount: apiAmount.positive("Salary must be positive"),
 });
 
 // Distinguishes expected validation failures from internal errors so only
@@ -81,8 +82,18 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const includeClosed = url.searchParams.get("includeClosed") === "true";
-  const startDate = url.searchParams.get("startDate");
-  const endDate = url.searchParams.get("endDate");
+  const startDateParam = url.searchParams.get("startDate");
+  const endDateParam = url.searchParams.get("endDate");
+  // Absent params stay undefined; present-but-invalid ones become null.
+  const startDate =
+    startDateParam === null ? undefined : normalizeDateInput(startDateParam);
+  const endDate =
+    endDateParam === null ? undefined : normalizeDateInput(endDateParam);
+  if (startDate === null || endDate === null) {
+    return new NextResponse("startDate and endDate must be valid dates", {
+      status: 400,
+    });
+  }
 
   try {
     const whereCondition: Prisma.pay_periodsWhereInput = {

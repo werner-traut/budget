@@ -98,6 +98,33 @@ export function parseDateStringToUTC(dateString: string): Date {
   return new Date(Date.UTC(year, month - 1, day));
 }
 
+// A date-only string, optionally followed by an ISO time and offset (rows
+// fetched from the API carry full timestamps and are sometimes sent back).
+const DATE_INPUT_REGEX =
+  /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:?\d{2})?)?$/;
+
+/**
+ * Validates untrusted date input and returns its UTC calendar date as
+ * "yyyy-MM-dd", or null when it is malformed, not a real calendar date
+ * (e.g. 2026-02-31), or outside years 1900–2999.
+ */
+export function normalizeDateInput(input: string): string | null {
+  if (!DATE_INPUT_REGEX.test(input)) return null;
+
+  let day: string;
+  try {
+    day = formatDateForAPI(input);
+  } catch {
+    return null; // parseISO produced an Invalid Date
+  }
+
+  const year = Number(day.slice(0, 4));
+  if (year < 1900 || year > 2999) return null;
+
+  // Date.UTC rolls 2026-02-31 over to March; a real date round-trips.
+  return formatDateForAPI(parseDateStringToUTC(day)) === day ? day : null;
+}
+
 /**
  * Adds the provided number of days to a date-only string (or Date object),
  * calculated purely in UTC calendar space to avoid timezone drift.

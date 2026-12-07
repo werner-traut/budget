@@ -1,6 +1,11 @@
 import { auth } from "@/auth";
 import prisma from "@/lib/prisma";
-import { getTodayInUTC } from "@/lib/utils/date";
+import { apiAmount } from "@/lib/api/schemas";
+import {
+  getTodayInUTC,
+  normalizeDateInput,
+  parseDateStringToUTC,
+} from "@/lib/utils/date";
 import {
   computeAdhocSnapshot,
   getDaysBetween,
@@ -12,14 +17,15 @@ import { z } from "zod";
 export const runtime = 'nodejs';
 
 const DEFAULT_DAILY_AMOUNT = 40;
+const MAX_HISTORY_DAYS = 36500;
 
 // Non-strict: the client also sends fields the server recomputes itself
 // (e.g. dailyExpenses); those are stripped rather than rejected.
 const balanceHistorySchema = z.object({
-  bankBalance: z.number(),
-  currentPeriodEndBalance: z.number(),
-  nextPeriodEndBalance: z.number(),
-  periodAfterEndBalance: z.number(),
+  bankBalance: apiAmount,
+  currentPeriodEndBalance: apiAmount,
+  nextPeriodEndBalance: apiAmount,
+  periodAfterEndBalance: apiAmount,
 });
 
 /** Sum salary/expenses falling in the window (after, through] for a user. */
@@ -54,13 +60,20 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const duration = url.searchParams.get("days") || "30";
-  const startDate = url.searchParams.get("startDate");
+  const startDateParam = url.searchParams.get("startDate");
+  const startDate = startDateParam && normalizeDateInput(startDateParam);
 
   const days = Number.parseInt(duration, 10);
-  if (!startDate && (Number.isNaN(days) || days <= 0)) {
-    return new NextResponse("days must be a positive integer", { status: 400 });
+  if (
+    !startDateParam &&
+    (Number.isNaN(days) || days <= 0 || days > MAX_HISTORY_DAYS)
+  ) {
+    return new NextResponse(
+      `days must be an integer from 1 to ${MAX_HISTORY_DAYS}`,
+      { status: 400 }
+    );
   }
-  if (startDate && Number.isNaN(new Date(startDate).getTime())) {
+  if (startDateParam && !startDate) {
     return new NextResponse("startDate must be a valid date", { status: 400 });
   }
 
@@ -71,7 +84,7 @@ export async function GET(req: Request) {
 
     if (startDate) {
       whereCondition.balance_date = {
-        gte: new Date(startDate),
+        gte: parseDateStringToUTC(startDate),
       };
     } else {
       whereCondition.balance_date = {
